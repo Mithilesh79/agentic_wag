@@ -1,0 +1,144 @@
+1
+00:00:01,000 --> 00:00:09,500
+Welcome to the technical demonstration of Agent WAF, an enterprise security and policy enforcement gateway for autonomous AI agents...
+
+2
+00:00:09,500 --> 00:00:15,000
+...deployed live on Render at agentic-wag.onrender.com.
+
+3
+00:00:15,000 --> 00:00:23,500
+When autonomous AI agents interact with tools, they often possess direct, unrestricted access to databases, payment gateways, and sensitive file stores.
+
+4
+00:00:23,500 --> 00:00:32,000
+Agent WAF acts as an inline transparent proxy that intercepts, evaluates, and logs every tool invocation in real time before execution.
+
+5
+00:00:32,350 --> 00:00:41,500
+The architecture consists of an asynchronous FastAPI gateway, a deterministic multi-layer rule engine...
+
+6
+00:00:41,500 --> 00:00:49,000
+...an async database layer with in-memory state coordination, and a live Security Operations Center dashboard.
+
+7
+00:00:49,000 --> 00:00:55,000
+Every tool call from an agent is evaluated against five dedicated security policies before reaching backend microservices.
+
+8
+00:00:55,000 --> 00:01:01,820
+Real-time telemetry is streamed directly to connected browser clients over a high-performance WebSocket connection at /v1/ws/telemetry.
+
+9
+00:01:01,820 --> 00:01:09,500
+Let us first demonstrate a compliant tool invocation.
+
+10
+00:01:09,500 --> 00:01:18,500
+The agent requests a customer record using authorized credentials within its permitted tenant boundary.
+
+11
+00:01:18,500 --> 00:01:24,000
+The WAF evaluates rate limits, parameter syntax, tenant scope, and session state.
+
+12
+00:01:24,000 --> 00:01:29,350
+Because all policies pass, the WAF forwards the request to the target CRM service, returning data with sub-millisecond latency and logging a clean green ALLOW disposition.
+
+13
+00:01:29,350 --> 00:01:36,500
+Now, let us examine how malicious requests are detected and blocked deterministically without slow LLM calls.
+
+14
+00:01:36,500 --> 00:01:44,000
+First, a SQL injection in the customer ID parameter is intercepted and blocked by the AST parameter validator.
+
+15
+00:01:44,000 --> 00:01:50,000
+Next, a command injection directory traversal payload is stopped.
+
+16
+00:01:50,000 --> 00:01:55,500
+When an agent attempts a cross-tenant data access breach, tenant boundary checks reject the call.
+
+17
+00:01:55,500 --> 00:02:00,570
+Finally, executing a refund without prerequisite customer verification is blocked by the session state machine.
+
+18
+00:02:00,570 --> 00:02:05,500
+Next, we demonstrate atomic rate limiting.
+
+19
+00:02:05,500 --> 00:02:14,000
+Using an efficient sliding-window sorted set algorithm in Redis, the WAF tracks request frequency per agent and tool within a rolling sixty-second window.
+
+20
+00:02:14,000 --> 00:02:20,000
+When the agent fires four rapid calls to the refund tool against a policy limit of three per minute, the first three succeed...
+
+21
+00:02:20,000 --> 00:02:25,050
+...while the fourth burst request is instantly throttled with a 429 rate limit block.
+
+22
+00:02:25,050 --> 00:02:30,500
+Agent WAF also provides Shadow Mode for zero-downtime policy deployment.
+
+23
+00:02:30,500 --> 00:02:39,000
+In shadow mode, policy violations are recorded and alerted with a yellow shadow-block tag, but the underlying tool execution is permitted without breaking agent workflows.
+
+24
+00:02:39,000 --> 00:02:46,870
+This enables security engineers to safely benchmark new rules on live traffic before enforcing them.
+
+25
+00:02:46,870 --> 00:02:53,000
+Here in the Dynamic Security Policy Management section, operators can inspect all active security rules.
+
+26
+00:02:53,000 --> 00:02:59,000
+Policies are defined declaratively in YAML and synchronized with the database.
+
+27
+00:02:59,000 --> 00:03:08,730
+Operators can hot-reload policies, toggle individual rules between enforce and shadow mode, or switch global WAF enforcement on the fly without restarting the application.
+
+28
+00:03:08,730 --> 00:03:14,000
+In the SOC dashboard, security analysts have complete visibility.
+
+29
+00:03:14,000 --> 00:03:22,000
+Clicking Inspect on any intercepted event opens the deep audit modal, displaying the immutable Audit ID, Indian Standard Time timestamp, rule evaluation outcomes, and sanitized parameters.
+
+30
+00:03:22,000 --> 00:03:31,890
+All sensitive keys such as passwords, tokens, and credit cards are automatically redacted before logging.
+
+31
+00:03:31,890 --> 00:03:37,500
+The backend exposes comprehensive observability and management endpoints.
+
+32
+00:03:37,500 --> 00:03:45,000
+Navigating to /healthz confirms that the database, in-memory cache, and WAF engine are connected and operational.
+
+33
+00:03:45,000 --> 00:03:56,320
+The interactive Swagger documentation at /docs demonstrates the complete REST and WebSocket API surface, including the primary tool ingress endpoint at /v1/waf/invoke.
+
+34
+00:03:56,320 --> 00:04:04,000
+In conclusion, Agent WAF provides a robust, deterministic, and sub-millisecond security perimeter for autonomous AI agents.
+
+35
+00:04:04,000 --> 00:04:12,500
+By combining parameter validation, tenant scope isolation, sequence state machines, rate limiting, and real-time telemetry, organizations can safely deploy AI agents into production.
+
+36
+00:04:12,500 --> 00:04:18,500
+Thank you for watching.
+

@@ -43,6 +43,13 @@ coverage.xml
 *.cover
 .hypothesis/
 
+# --- Large Media & Video Artifacts ---
+*.mp4
+*.webm
+*.mp3
+recordings/
+audio_segments/
+
 # --- IDE & Editor Settings ---
 .vscode/
 .idea/

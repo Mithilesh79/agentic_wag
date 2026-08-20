@@ -3,16 +3,12 @@ let trafficChart = null;
 let threatPieChart = null;
 
 const MAX_CHART_POINTS = 20;
-const chartData = {
-    labels: [],
-    allowed: [],
-    blocked: [],
-    shadow: []
-};
 
 function initCharts() {
     // 1. Traffic Timeline Chart (Compact Fixed Height)
-    const ctxTraffic = document.getElementById('trafficChart').getContext('2d');
+    const canvasTraffic = document.getElementById('trafficChart');
+    if (!canvasTraffic) return;
+    const ctxTraffic = canvasTraffic.getContext('2d');
     
     // Gradient backgrounds
     const gradAllowed = ctxTraffic.createLinearGradient(0, 0, 0, 140);
@@ -30,11 +26,11 @@ function initCharts() {
     trafficChart = new Chart(ctxTraffic, {
         type: 'line',
         data: {
-            labels: chartData.labels,
+            labels: [],
             datasets: [
                 {
                     label: 'Allowed',
-                    data: chartData.allowed,
+                    data: [],
                     borderColor: '#10b981',
                     backgroundColor: gradAllowed,
                     borderWidth: 2,
@@ -45,7 +41,7 @@ function initCharts() {
                 },
                 {
                     label: 'Blocked',
-                    data: chartData.blocked,
+                    data: [],
                     borderColor: '#f43f5e',
                     backgroundColor: gradBlocked,
                     borderWidth: 2,
@@ -56,7 +52,7 @@ function initCharts() {
                 },
                 {
                     label: 'Shadow',
-                    data: chartData.shadow,
+                    data: [],
                     borderColor: '#f59e0b',
                     backgroundColor: gradShadow,
                     borderWidth: 2,
@@ -103,7 +99,9 @@ function initCharts() {
     });
 
     // 2. Threat Doughnut Chart
-    const ctxPie = document.getElementById('threatPieChart').getContext('2d');
+    const canvasPie = document.getElementById('threatPieChart');
+    if (!canvasPie) return;
+    const ctxPie = canvasPie.getContext('2d');
     threatPieChart = new Chart(ctxPie, {
         type: 'doughnut',
         data: {
@@ -169,18 +167,24 @@ function formatISTTime(timestamp) {
 
 function initChartWithHistory(events) {
     if (!trafficChart || !events || !events.length) return;
-    chartData.labels = [];
-    chartData.allowed = [];
-    chartData.blocked = [];
-    chartData.shadow = [];
+    
+    const labels = [];
+    const allowed = [];
+    const blocked = [];
+    const shadow = [];
 
     const recent = events.slice(-MAX_CHART_POINTS);
     for (const evt of recent) {
-        chartData.labels.push(formatISTTime(evt.timestamp));
-        chartData.allowed.push(evt.disposition === 'ALLOW' ? 1 : 0);
-        chartData.blocked.push(evt.disposition === 'BLOCK' ? 1 : 0);
-        chartData.shadow.push(evt.disposition === 'SHADOW_BLOCK' ? 1 : 0);
+        labels.push(formatISTTime(evt.timestamp));
+        allowed.push(evt.disposition === 'ALLOW' ? 1 : 0);
+        blocked.push(evt.disposition === 'BLOCK' ? 1 : 0);
+        shadow.push(evt.disposition === 'SHADOW_BLOCK' ? 1 : 0);
     }
+    
+    trafficChart.data.labels = labels;
+    trafficChart.data.datasets[0].data = allowed;
+    trafficChart.data.datasets[1].data = blocked;
+    trafficChart.data.datasets[2].data = shadow;
     trafficChart.update();
 }
 
@@ -189,17 +193,17 @@ function updateChartsWithEvent(event) {
 
     const timeLabel = formatISTTime(event.timestamp || Date.now());
 
-    if (chartData.labels.length >= MAX_CHART_POINTS) {
-        chartData.labels.shift();
-        chartData.allowed.shift();
-        chartData.blocked.shift();
-        chartData.shadow.shift();
+    if (trafficChart.data.labels.length >= MAX_CHART_POINTS) {
+        trafficChart.data.labels.shift();
+        trafficChart.data.datasets[0].data.shift();
+        trafficChart.data.datasets[1].data.shift();
+        trafficChart.data.datasets[2].data.shift();
     }
 
-    chartData.labels.push(timeLabel);
-    chartData.allowed.push(event.disposition === 'ALLOW' ? 1 : 0);
-    chartData.blocked.push(event.disposition === 'BLOCK' ? 1 : 0);
-    chartData.shadow.push(event.disposition === 'SHADOW_BLOCK' ? 1 : 0);
+    trafficChart.data.labels.push(timeLabel);
+    trafficChart.data.datasets[0].data.push(event.disposition === 'ALLOW' ? 1 : 0);
+    trafficChart.data.datasets[1].data.push(event.disposition === 'BLOCK' ? 1 : 0);
+    trafficChart.data.datasets[2].data.push(event.disposition === 'SHADOW_BLOCK' ? 1 : 0);
 
     trafficChart.update('none');
 }
