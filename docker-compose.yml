@@ -1,0 +1,96 @@
+version: '3.8'
+
+services:
+  waf-gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: agent-waf-gateway
+    restart: always
+    ports:
+      - "8000:8000"
+    environment:
+      - ENVIRONMENT=production
+      - HOST=0.0.0.0
+      - PORT=8000
+      - DATABASE_URL=postgresql+asyncpg://waf_admin:waf_secret_pass@postgres:5432/agent_waf
+      - REDIS_URL=redis://redis:6379/0
+      - TARGET_TOOL_BASE_URL=http://tool-services:8001
+      - LOG_LEVEL=INFO
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - ANTHROPIC_API_KEY=${ANTHROPIC_API_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      tool-services:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/healthz"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    networks:
+      - waf-network
+
+  tool-services:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: agent-tool-microservices
+    restart: always
+    command: python -m src.tools.mock_services
+    ports:
+      - "8001:8001"
+    environment:
+      - HOST=0.0.0.0
+      - PORT=8001
+      - LOG_LEVEL=INFO
+    networks:
+      - waf-network
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: agent-waf-postgres
+    restart: always
+    environment:
+      POSTGRES_USER: waf_admin
+      POSTGRES_PASSWORD: waf_secret_pass
+      POSTGRES_DB: agent_waf
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U waf_admin -d agent_waf"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - waf-network
+
+  redis:
+    image: redis:7-alpine
+    container_name: agent-waf-redis
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - waf-network
+
+volumes:
+  pgdata:
+  redisdata:
+
+networks:
+  waf-network:
+    driver: bridge

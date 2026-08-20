@@ -1,0 +1,65 @@
+# =========================================
+# Agent WAF - Git Ignore Rules
+# =========================================
+
+# --- Environment & Secret Configuration ---
+.env
+.env.*
+!.env.example
+*.env
+env.local
+
+# --- Python Virtual Environments ---
+venv/
+.venv/
+env/
+ENV/
+env.bak/
+venv.bak/
+
+# --- Byte-compiled / Optimized Python Files ---
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# --- Database & Local Storage Files ---
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+*.sqlite3
+agent_waf.db
+agent_waf.db-shm
+agent_waf.db-wal
+
+# --- Testing & Coverage Artifacts ---
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+nosetests.xml
+coverage.xml
+*.cover
+.hypothesis/
+
+# --- IDE & Editor Settings ---
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# --- Operating System Files ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Logs & Runtime Output ---
+*.log
+logs/
+
+# --- Temporary Scratch Files ---
+tmp/
+temp/
+scratch/

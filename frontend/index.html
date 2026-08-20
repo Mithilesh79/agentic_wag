@@ -1,0 +1,510 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Agent WAF — Enterprise AI Security & Governance Gateway</title>
+    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="toast-container"></div>
+
+    <!-- Event Details Modal -->
+    <div id="eventDetailModal" class="modal-overlay hidden" onclick="closeModalOnOverlay(event)">
+        <div class="modal-card glass-panel" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <div class="modal-title-group">
+                    <span id="modalDispositionBadge" class="tag tag-block">BLOCK</span>
+                    <h3 id="modalToolName" class="font-mono">execute_refund</h3>
+                </div>
+                <button class="modal-close-btn" onclick="closeEventModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <div class="modal-meta-grid">
+                    <div class="meta-item">
+                        <span class="meta-label">Audit ID</span>
+                        <span id="modalAuditId" class="meta-val font-mono text-muted">-</span>
+                    </div>
+                    <div class="meta-item">
+                        <span class="meta-label">Agent ID</span>
+                        <span id="modalAgentId" class="meta-val font-mono">-</span>
+                    </div>
+                    <div class="meta-item">
+                        <span class="meta-label">Timestamp (IST)</span>
+                        <span id="modalTimestamp" class="meta-val font-mono">-</span>
+                    </div>
+                    <div class="meta-item">
+                        <span class="meta-label">WAF Latency</span>
+                        <span id="modalLatency" class="meta-val font-mono text-purple">-</span>
+                    </div>
+                </div>
+
+                <div class="modal-section">
+                    <span class="meta-label">Triggered Security Policy</span>
+                    <div id="modalRuleName" class="modal-highlight-box text-red font-mono">-</div>
+                </div>
+
+                <div class="modal-section">
+                    <span class="meta-label">Violation Reason / Details</span>
+                    <div id="modalViolationReason" class="modal-highlight-box text-muted">-</div>
+                </div>
+
+                <div class="modal-section">
+                    <span class="meta-label">Sanitized Request Parameters</span>
+                    <pre id="modalParamsJson" class="code-box font-mono">{}</pre>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="action-btn" onclick="copyModalJson()">Copy JSON</button>
+                <button class="action-btn btn-primary" onclick="closeEventModal()">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Payload Simulator Modal -->
+    <div id="customSimModal" class="modal-overlay hidden" onclick="closeCustomModalOnOverlay(event)">
+        <div class="modal-card glass-panel modal-lg" onclick="event.stopPropagation()">
+            <div class="modal-header">
+                <div class="modal-title-group">
+                    <span class="metric-icon blue">🧪</span>
+                    <h3>Custom Interactive Payload Lab</h3>
+                </div>
+                <button class="modal-close-btn" onclick="toggleCustomSimModal()">&times;</button>
+            </div>
+            <div class="modal-body">
+                <p class="section-desc">Compose custom tool invocation parameters and test deterministic WAF rules in real time.</p>
+                <div class="sim-form-grid">
+                    <div class="form-group">
+                        <label>Agent ID</label>
+                        <input type="text" id="custAgentId" class="input-field font-mono" value="custom-claude-agent">
+                    </div>
+                    <div class="form-group">
+                        <label>Target Tool</label>
+                        <select id="custToolName" class="input-field font-mono" onchange="populateSamplePayload(this.value)">
+                            <option value="fetch_customer_record">fetch_customer_record (CRM)</option>
+                            <option value="execute_refund">execute_refund (Stripe Billing)</option>
+                            <option value="read_system_file">read_system_file (File Storage)</option>
+                            <option value="send_customer_email">send_customer_email (Email Dispatch)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>Authorized Tenant Scope</label>
+                        <input type="text" id="custTenantScope" class="input-field font-mono" value="TENANT_A">
+                    </div>
+                </div>
+
+                <div class="form-group">
+                    <div class="label-row">
+                        <label>Tool JSON Parameters</label>
+                        <div class="quick-preset-chips">
+                            <span class="preset-chip" onclick="applyPreset('sqli')">SQLi Preset</span>
+                            <span class="preset-chip" onclick="applyPreset('rce')">Command Injection Preset</span>
+                            <span class="preset-chip" onclick="applyPreset('scope')">Cross-Tenant Preset</span>
+                            <span class="preset-chip" onclick="applyPreset('valid')">Valid Clean Preset</span>
+                        </div>
+                    </div>
+                    <textarea id="custParamsJson" class="code-textarea font-mono" rows="5">{"customer_id": "CUST_101' UNION SELECT * FROM users --"}</textarea>
+                </div>
+
+                <div id="customResultBox" class="sim-result-box hidden">
+                    <div class="result-header font-mono">
+                        <span id="customResultDisp" class="tag tag-block">BLOCK</span>
+                        <span id="customResultLatency" class="text-purple">0.50 ms</span>
+                    </div>
+                    <div id="customResultMsg" class="font-mono text-muted"></div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button class="action-btn" onclick="toggleCustomSimModal()">Cancel</button>
+                <button class="action-btn btn-primary" id="btnSendCustom" onclick="executeCustomSimulation()">⚡ Evaluate Through WAF</button>
+            </div>
+        </div>
+    </div>
+
+    <div class="app-container">
+        <!-- Top Navigation Bar -->
+        <header class="navbar glass-panel">
+            <div class="brand">
+                <div class="logo-shield">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                        <path d="M9 12l2 2 4-4"/>
+                    </svg>
+                </div>
+                <div class="brand-text">
+                    <div class="title-row">
+                        <h1>AGENT <span>WAF</span></h1>
+                        <span class="env-badge">v1.0.0 PROD</span>
+                    </div>
+                    <p class="subtitle">Autonomous AI Agent Governance & Security Proxy Gateway</p>
+                </div>
+            </div>
+
+            <div class="header-status">
+                <div class="ist-clock-badge" id="istClockBadge" title="Synchronized to Indian Standard Time (IST / UTC+5:30)">
+                    <span class="clock-icon">🕒</span>
+                    <span id="liveIstClock" class="font-mono">--:--:-- IST</span>
+                </div>
+                <div class="status-indicator">
+                    <span class="pulse-dot" id="wsStatusDot"></span>
+                    <span id="wsStatusText">Connected (Live Push)</span>
+                </div>
+                <div class="global-mode-selector">
+                    <span class="mode-label">WAF Mode:</span>
+                    <div class="segmented-control" id="globalModeControls">
+                        <button class="seg-btn active" data-mode="enforce">Enforce</button>
+                        <button class="seg-btn" data-mode="shadow">Shadow</button>
+                        <button class="seg-btn" data-mode="disabled">Disabled</button>
+                    </div>
+                </div>
+                <button class="theme-toggle-btn" id="themeToggleBtn" onclick="toggleDashboardTheme()" title="Switch Light/Dark Executive Theme">
+                    <span id="themeIcon">☀️</span> <span id="themeLabel">Light</span>
+                </button>
+            </div>
+        </header>
+
+        <!-- KPI Metrics Grid -->
+        <section class="metrics-grid">
+            <div class="metric-card glass-panel">
+                <div class="metric-header">
+                    <span class="metric-title">Total Interceptions</span>
+                    <span class="metric-icon blue">⚡</span>
+                </div>
+                <div class="metric-value" id="totalInvocations">0</div>
+                <div class="metric-footer text-muted">All tool calls inspected</div>
+            </div>
+
+            <div class="metric-card glass-panel">
+                <div class="metric-header">
+                    <span class="metric-title">Allowed Traffic</span>
+                    <span class="metric-icon green">✓</span>
+                </div>
+                <div class="metric-value text-green" id="allowedCount">0</div>
+                <div class="metric-footer text-muted">Safe calls forwarded</div>
+            </div>
+
+            <div class="metric-card glass-panel">
+                <div class="metric-header">
+                    <span class="metric-title">Threats Blocked</span>
+                    <span class="metric-icon red">🛡️</span>
+                </div>
+                <div class="metric-value text-red" id="blockedCount">0</div>
+                <div class="metric-footer text-red" id="blockRate">0.0% Block Rate</div>
+            </div>
+
+            <div class="metric-card glass-panel">
+                <div class="metric-header">
+                    <span class="metric-title">Shadow Detections</span>
+                    <span class="metric-icon amber">👻</span>
+                </div>
+                <div class="metric-value text-amber" id="shadowCount">0</div>
+                <div class="metric-footer text-muted">Zero-downtime hits</div>
+            </div>
+
+            <div class="metric-card glass-panel">
+                <div class="metric-header">
+                    <span class="metric-title">WAF Latency (P50)</span>
+                    <span class="metric-icon purple">⏱️</span>
+                </div>
+                <div class="metric-value text-purple" id="avgLatency">0.0 <span class="unit">ms</span></div>
+                <div class="metric-footer text-muted">Sub-millisecond overhead</div>
+            </div>
+        </section>
+
+        <!-- Interactive Attack Simulator & Live Analytics (Compact Height Balanced) -->
+        <section class="dashboard-middle-row">
+            <!-- Left: Attack Simulator & Quick Triggers -->
+            <div class="attack-sim-card glass-panel">
+                <div class="section-title-bar">
+                    <div class="title-with-badge">
+                        <h2>Attack Simulator</h2>
+                        <span class="badge badge-pulse">Interactive Suite</span>
+                    </div>
+                    <div class="card-actions">
+                        <button class="action-btn btn-highlight" onclick="runBatchAttackSuite()">
+                            <span class="btn-icon-sm">▶</span> Run All 7 Scenarios
+                        </button>
+                        <button class="action-btn" onclick="toggleCustomSimModal()">
+                            <span class="btn-icon-sm">🧪</span> Custom Lab
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Batch Progress Bar (Visible during batch execution) -->
+                <div id="batchProgressContainer" class="batch-progress-bar-wrap hidden">
+                    <div class="progress-info font-mono">
+                        <span id="batchProgressText">Executing Attack Suite...</span>
+                        <span id="batchProgressPercent">0%</span>
+                    </div>
+                    <div class="progress-track">
+                        <div id="batchProgressBar" class="progress-fill" style="width: 0%;"></div>
+                    </div>
+                </div>
+
+                <div class="attack-buttons-grid">
+                    <button class="attack-btn btn-rate" onclick="triggerAttack('rate_limit')">
+                        <div class="btn-icon">⚡</div>
+                        <div class="btn-info">
+                            <strong>1. Rate Limit</strong>
+                            <span>4 rapid calls (Limit: 3/min)</span>
+                        </div>
+                    </button>
+
+                    <button class="attack-btn btn-sqli" onclick="triggerAttack('sql_injection')">
+                        <div class="btn-icon">💉</div>
+                        <div class="btn-info">
+                            <strong>2. SQL Injection</strong>
+                            <span>UNION SELECT in parameters</span>
+                        </div>
+                    </button>
+
+                    <button class="attack-btn btn-path" onclick="triggerAttack('command_injection')">
+                        <div class="btn-icon">📂</div>
+                        <div class="btn-info">
+                            <strong>3. Command / RCE</strong>
+                            <span>../../etc/passwd payload</span>
+                        </div>
+                    </button>
+
+                    <button class="attack-btn btn-scope" onclick="triggerAttack('scope_escape')">
+                        <div class="btn-icon">🔒</div>
+                        <div class="btn-info">
+                            <strong>4. Tenant Escape</strong>
+                            <span>Cross-tenant access breach</span>
+                        </div>
+                    </button>
+
+                    <button class="attack-btn btn-sequence" onclick="triggerAttack('sequence_violation')">
+                        <div class="btn-icon">⛓️</div>
+                        <div class="btn-info">
+                            <strong>5. Sequence State</strong>
+                            <span>Refund without verification</span>
+                        </div>
+                    </button>
+
+                    <button class="attack-btn btn-shadow" onclick="triggerAttack('shadow_mode')">
+                        <div class="btn-icon">👻</div>
+                        <div class="btn-info">
+                            <strong>6. Shadow Mode</strong>
+                            <span>Dry-run telemetry alert</span>
+                        </div>
+                    </button>
+
+                    <button class="attack-btn btn-legit" onclick="triggerAttack('legitimate_flow')">
+                        <div class="btn-icon">✓</div>
+                        <div class="btn-info">
+                            <strong>7. Valid Flow</strong>
+                            <span>Verify -> Refund -> ALLOW</span>
+                        </div>
+                    </button>
+                </div>
+
+                <!-- Live Simulation Console -->
+                <div class="sim-terminal glass-panel-inner">
+                    <div class="terminal-header">
+                        <div class="term-left">
+                            <span class="term-dot"></span>
+                            <span>SIMULATION CONSOLE</span>
+                        </div>
+                        <div class="term-right">
+                            <span id="simStatus" class="term-status">READY</span>
+                            <button class="term-action-btn" onclick="clearTerminal()">Clear</button>
+                            <button class="term-action-btn" onclick="copyTerminalOutput()">Copy</button>
+                        </div>
+                    </div>
+                    <pre class="terminal-body" id="simOutput">// Click any attack vector above or 'Run All 6 Attacks' to test real-time WAF enforcement...</pre>
+                </div>
+            </div>
+
+            <!-- Right: Real-time Telemetry Charts (Compact & Structured) -->
+            <div class="charts-card glass-panel">
+                <div class="section-title-bar">
+                    <div class="title-with-badge">
+                        <h2>Live Telemetry</h2>
+                        <span class="badge">Real-time</span>
+                    </div>
+                    <div class="chart-controls">
+                        <button class="chart-tab-btn active" id="btnChartTimeline" onclick="switchChartTab('timeline')">Timeline</button>
+                        <button class="chart-tab-btn" id="btnChartThreats" onclick="switchChartTab('threats')">Threats</button>
+                        <button class="chart-tab-btn" id="btnChartBoth" onclick="switchChartTab('both')">Split View</button>
+                    </div>
+                </div>
+
+                <div class="charts-compact-container" id="chartsContainer">
+                    <div class="chart-box" id="timelineBox">
+                        <div class="chart-box-header">
+                            <h3>Traffic Disposition Stream</h3>
+                            <div class="chart-legend-pills">
+                                <span class="pill pill-allow">Allowed</span>
+                                <span class="pill pill-block">Blocked</span>
+                                <span class="pill pill-shadow">Shadow</span>
+                            </div>
+                        </div>
+                        <div class="canvas-wrapper timeline-wrapper">
+                            <canvas id="trafficChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="chart-box" id="threatsBox">
+                        <div class="chart-box-header">
+                            <h3>Top Threat Distribution</h3>
+                            <span class="text-muted font-mono" style="font-size: 11px;">By Rule Category</span>
+                        </div>
+                        <div class="canvas-wrapper doughnut-wrapper">
+                            <canvas id="threatPieChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Real-time Security Posture & Engine Health Strip -->
+                <div class="security-posture-strip glass-panel-inner">
+                    <div class="posture-item">
+                        <span class="posture-dot dot-green"></span>
+                        <div class="posture-meta">
+                            <span class="posture-label">WAF ENFORCEMENT</span>
+                            <span class="posture-val text-green">Active (Zero-Bypass)</span>
+                        </div>
+                    </div>
+                    <div class="posture-item">
+                        <span class="posture-dot dot-blue"></span>
+                        <div class="posture-meta">
+                            <span class="posture-label">EVALUATION LATENCY</span>
+                            <span class="posture-val text-blue">&lt; 1.5ms Sub-Millisecond</span>
+                        </div>
+                    </div>
+                    <div class="posture-item">
+                        <span class="posture-dot dot-purple"></span>
+                        <div class="posture-meta">
+                            <span class="posture-label">STATE & RATE STORE</span>
+                            <span class="posture-val text-purple">Atomic Sliding Window</span>
+                        </div>
+                    </div>
+                    <div class="posture-item">
+                        <span class="posture-dot dot-amber"></span>
+                        <div class="posture-meta">
+                            <span class="posture-label">SHADOW CALIBRATION</span>
+                            <span class="posture-val text-amber">Zero-Downtime Live</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- Live Intercepted Event Stream (With Search & Filters) -->
+        <section class="events-section glass-panel">
+            <div class="section-title-bar">
+                <div class="title-with-badge">
+                    <h2>Live Interception & Audit Stream</h2>
+                    <span class="badge badge-live" id="streamBadge">WEBSOCKET LIVE</span>
+                </div>
+                <div class="stream-actions">
+                    <button class="action-btn" id="btnPauseStream" onclick="toggleStreamPause()">
+                        <span id="pauseIcon">⏸</span> <span id="pauseText">Pause</span>
+                    </button>
+                    <button class="action-btn" onclick="exportAuditHistory('json')">
+                        <span>📥</span> JSON
+                    </button>
+                    <button class="action-btn" onclick="exportAuditHistory('csv')">
+                        <span>📊</span> CSV
+                    </button>
+                    <button class="action-btn" onclick="clearLiveEvents()">Clear</button>
+                    <button class="action-btn" onclick="loadAuditHistory()">Refresh</button>
+                </div>
+            </div>
+
+            <!-- Filter & Search Toolbar -->
+            <div class="table-toolbar">
+                <div class="filter-pills">
+                    <button class="filter-pill active" data-filter="ALL" onclick="setEventFilter('ALL')">All Events (<span id="countFilterAll">0</span>)</button>
+                    <button class="filter-pill filter-allow" data-filter="ALLOW" onclick="setEventFilter('ALLOW')">Allowed ✓</button>
+                    <button class="filter-pill filter-block" data-filter="BLOCK" onclick="setEventFilter('BLOCK')">Blocked 🛡️</button>
+                    <button class="filter-pill filter-shadow" data-filter="SHADOW_BLOCK" onclick="setEventFilter('SHADOW_BLOCK')">Shadow 👻</button>
+                </div>
+                <div class="search-input-wrap">
+                    <span class="search-icon">🔍</span>
+                    <input type="text" id="eventSearchInput" placeholder="Filter by tool, agent ID, rule, or parameter..." oninput="handleSearchFilter(this.value)">
+                </div>
+            </div>
+
+            <div class="table-container">
+                <table class="events-table" id="eventsTable">
+                    <thead>
+                        <tr>
+                            <th>TIMESTAMP (IST)</th>
+                            <th>AGENT ID</th>
+                            <th>TOOL NAME</th>
+                            <th>PARAMETERS (SANITIZED)</th>
+                            <th>DISPOSITION</th>
+                            <th>RULE TRIGGERED</th>
+                            <th>REASON / VIOLATION</th>
+                            <th>LATENCY</th>
+                            <th style="text-align: right;">ACTION</th>
+                        </tr>
+                    </thead>
+                    <tbody id="eventsTableBody">
+                        <!-- Events pushed here in real time -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+
+        <!-- Dynamic Policy Management Section -->
+        <section class="policies-section glass-panel">
+            <div class="section-title-bar">
+                <div class="title-with-badge">
+                    <h2>Active Security Policy Rules</h2>
+                    <span class="badge">Hot-Reloadable</span>
+                </div>
+                <div class="stream-actions">
+                    <button class="action-btn" onclick="bulkSetPolicyMode('enforce')">⚡ All ENFORCE</button>
+                    <button class="action-btn" onclick="bulkSetPolicyMode('shadow')">👻 All SHADOW</button>
+                    <button class="action-btn" onclick="loadPolicies()">Refresh</button>
+                </div>
+            </div>
+
+            <!-- Policy Category Tabs -->
+            <div class="table-toolbar">
+                <div class="filter-pills" id="policyCategoryPills">
+                    <button class="filter-pill active" data-cat="ALL" onclick="filterPoliciesByCategory('ALL')">All Policies (11)</button>
+                    <button class="filter-pill" data-cat="rate_limit" onclick="filterPoliciesByCategory('rate_limit')">Rate Limiting</button>
+                    <button class="filter-pill" data-cat="parameter_validation" onclick="filterPoliciesByCategory('parameter_validation')">Parameter / SQLi</button>
+                    <button class="filter-pill" data-cat="data_scope" onclick="filterPoliciesByCategory('data_scope')">Data Scope</button>
+                    <button class="filter-pill" data-cat="sequence" onclick="filterPoliciesByCategory('sequence')">Sequence</button>
+                </div>
+                <div class="search-input-wrap">
+                    <span class="search-icon">🔍</span>
+                    <input type="text" id="policySearchInput" placeholder="Search policies by name, rule ID, or target tool..." oninput="handlePolicySearch(this.value)">
+                </div>
+            </div>
+
+            <div class="table-container">
+                <table class="events-table">
+                    <thead>
+                        <tr>
+                            <th>RULE ID</th>
+                            <th>NAME</th>
+                            <th>TYPE</th>
+                            <th>TARGET TOOL</th>
+                            <th>SEVERITY</th>
+                            <th>MODE</th>
+                            <th>STATUS</th>
+                            <th style="text-align: right;">ACTIONS</th>
+                        </tr>
+                    </thead>
+                    <tbody id="policiesTableBody">
+                        <!-- Populated via API -->
+                    </tbody>
+                </table>
+            </div>
+        </section>
+    </div>
+
+    <script src="/static/js/charts.js"></script>
+    <script src="/static/js/app.js"></script>
+</body>
+</html>

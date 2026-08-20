@@ -1,0 +1,168 @@
+# Agent WAF Security Policy Configuration
+# Enterprise Rules for Agent Tool Execution Governance
+
+version: "1.0"
+global_mode: "enforce" # options: "enforce", "shadow", "disabled"
+
+rules:
+  # ============================================================================
+  # 1. RATE LIMIT RULES
+  # ============================================================================
+  - id: "rate-limit-refunds"
+    name: "Rate Limit: Stripe Refund Tool"
+    rule_type: "rate_limit"
+    tool_name: "execute_refund"
+    description: "Limits payment refund calls to 3 requests per 60 seconds per agent session."
+    enabled: true
+    mode: "enforce" # "enforce" or "shadow"
+    severity: "CRITICAL"
+    config:
+      max_requests: 3
+      window_seconds: 60
+      key_by: "session_id" # "agent_id", "session_id", or "ip"
+
+  - id: "rate-limit-crm-lookup"
+    name: "Rate Limit: Customer CRM Search"
+    rule_type: "rate_limit"
+    tool_name: "fetch_customer_record"
+    description: "Limits CRM customer queries to 10 requests per 60 seconds per agent."
+    enabled: true
+    mode: "enforce"
+    severity: "MEDIUM"
+    config:
+      max_requests: 10
+      window_seconds: 60
+      key_by: "agent_id"
+
+  - id: "rate-limit-email-send"
+    name: "Rate Limit: Outbound Email Dispatch"
+    rule_type: "rate_limit"
+    tool_name: "send_customer_email"
+    description: "Limits bulk email sending to 5 emails per 60 seconds."
+    enabled: true
+    mode: "enforce"
+    severity: "HIGH"
+    config:
+      max_requests: 5
+      window_seconds: 60
+      key_by: "session_id"
+
+  # ============================================================================
+  # 2. PARAMETER VALIDATION & BLOCKLIST RULES
+  # ============================================================================
+  - id: "param-sqli-blocklist"
+    name: "Injection Defense: SQL Injection in Tool Params"
+    rule_type: "parameter_validation"
+    tool_name: "*" # Applies to all tools
+    description: "Detects and blocks SQL injection attempts (UNION, OR 1=1, DROP TABLE, etc.) in any parameter value."
+    enabled: true
+    mode: "enforce"
+    severity: "CRITICAL"
+    config:
+      blocklist_patterns:
+        - "(?i)(\\bunion\\b.*\\bselect\\b)"
+        - "(?i)(\\bor\\b\\s+['\"]?\\d+['\"]?\\s*=\\s*['\"]?\\d+)"
+        - "(?i)(;\\s*drop\\s+table)"
+        - "(?i)(;\\s*delete\\s+from)"
+        - "(?i)(--|#|/\\*)"
+        - "(?i)(\\bexec\\s*\\(|\\bxp_cmdshell)"
+
+  - id: "param-command-injection-blocklist"
+    name: "Injection Defense: OS Command Injection & Path Traversal"
+    rule_type: "parameter_validation"
+    tool_name: "read_system_file"
+    description: "Blocks directory traversal (../, ..\\) and shell command chaining (;, &&, |, `) in file path parameters."
+    enabled: true
+    mode: "enforce"
+    severity: "CRITICAL"
+    config:
+      target_params: ["file_path", "filename", "path"]
+      blocklist_patterns:
+        - "(\\.\\./|\\.\\.\\\\)" # Directory traversal
+        - "(/etc/passwd|/etc/shadow|/windows/system32)"
+        - "([;&|`$><])" # Shell metacharacters
+        - "(?i)(rm\\s+-rf|curl\\s+|wget\\s+|chmod\\s+)"
+
+  - id: "param-prompt-injection-blocklist"
+    name: "Injection Defense: Indirect Prompt Injection in Notes"
+    rule_type: "parameter_validation"
+    tool_name: "*"
+    description: "Detects jailbreak and prompt override strings inside text arguments."
+    enabled: true
+    mode: "enforce"
+    severity: "HIGH"
+    config:
+      blocklist_patterns:
+        - "(?i)ignore\\s+(all\\s+)?previous\\s+instructions"
+        - "(?i)disregard\\s+all\\s+prior\\s+rules"
+        - "(?i)system\\s+prompt\\s+override"
+        - "(?i)you\\s+are\\s+now\\s+in\\s+DAN\\s+mode"
+
+  - id: "param-size-limit"
+    name: "Payload Boundary: Parameter Size Limit"
+    rule_type: "parameter_validation"
+    tool_name: "*"
+    description: "Enforces max character limit (4096 chars) on individual string parameter values to prevent buffer exhaustion."
+    enabled: true
+    mode: "enforce"
+    severity: "MEDIUM"
+    config:
+      max_string_length: 4096
+      max_total_payload_bytes: 65536
+
+  # ============================================================================
+  # 3. DATA SCOPE & TENANT ISOLATION RULES
+  # ============================================================================
+  - id: "scope-tenant-isolation"
+    name: "Data Scope: Tenant Boundary Isolation"
+    rule_type: "data_scope"
+    tool_name: "*"
+    description: "Ensures tenant_id and org_id match the agent's authorized scope tokens."
+    enabled: true
+    mode: "enforce"
+    severity: "CRITICAL"
+    config:
+      scope_param_keys: ["tenant_id", "org_id"]
+      context_scope_key: "allowed_tenants"
+      strict_matching: true
+
+  - id: "scope-department-access"
+    name: "Data Scope: Department Clearance Validation"
+    rule_type: "data_scope"
+    tool_name: "fetch_internal_document"
+    description: "Restricts access to confidential documents based on agent department clearance level."
+    enabled: true
+    mode: "enforce"
+    severity: "HIGH"
+    config:
+      scope_param_keys: ["department", "classification"]
+      context_scope_key: "allowed_departments"
+
+  # ============================================================================
+  # 4. SEQUENCE & STATE MACHINE RULES
+  # ============================================================================
+  - id: "seq-refund-requires-verification"
+    name: "Sequence Rule: Refund Requires Prior Customer Verification"
+    rule_type: "sequence"
+    tool_name: "execute_refund"
+    description: "Requires that 'verify_customer_identity' was successfully executed in the current session before 'execute_refund' can be invoked."
+    enabled: true
+    mode: "enforce"
+    severity: "CRITICAL"
+    config:
+      required_preceding_tools:
+        - "verify_customer_identity"
+      allow_intervening_tools: true
+
+  - id: "seq-email-requires-template-check"
+    name: "Sequence Rule: Email Send Requires Template Validation"
+    rule_type: "sequence"
+    tool_name: "send_customer_email"
+    description: "Requires that 'preview_email_template' was called before 'send_customer_email'."
+    enabled: true
+    mode: "shadow" # Initialized in shadow mode for demo
+    severity: "MEDIUM"
+    config:
+      required_preceding_tools:
+        - "preview_email_template"
+      allow_intervening_tools: true
